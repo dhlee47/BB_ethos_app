@@ -1,0 +1,200 @@
+{
+  "$comment": "Machine-readable specification of BB ethos. Human-readable design notes: SPEC.md and SPEC_distance.md. If this file and the code disagree, the code (and tests/) win; tests/test_spec.py checks the settings defaults and the CLI flags below against the code.",
+  "spec_version": "1.0",
+  "app": {
+    "name": "BB ethos",
+    "version": "1.1.0",
+    "purpose": "Turn ethos behavior-probability output (infer_labels_probs.csv) into Prism-ready Excel tables of cumulative, binned and total seconds and bouts per behavior, grouped by experimental condition.",
+    "platform": "Windows (portable folder with embeddable Python; no installer, no .exe)",
+    "language": "Python 3.14",
+    "gui": "PySide6",
+    "dependencies": ["numpy", "pandas", "openpyxl", "h5py", "PySide6-Essentials"],
+    "entry_points": {
+      "gui": "python run_app.py",
+      "cli": "python -m bb_ethos cli <groups|run> <folder> [options]",
+      "smoke_test": "python -m bb_ethos --smoke-test <dir>",
+      "tests": "python -m pytest"
+    }
+  },
+  "code_map": {
+    "bb_ethos/core/io.py": "discovery of recordings, CSV loading, summary-file loading and joining",
+    "bb_ethos/core/grouping.py": "GroupingState: automatic groups from ticked variables, manual overrides, rename/merge, save/load grouping CSV",
+    "bb_ethos/core/metrics.py": "on-frame mask, run-length bouts, cumulative, binned, per-animal summary, distance",
+    "bb_ethos/core/tables.py": "assemble group-ordered tables",
+    "bb_ethos/core/export.py": "xlsx / csv writers and the Run info sheet",
+    "bb_ethos/core/pipeline.py": "run_and_export(): the whole analysis, shared by GUI and CLI",
+    "bb_ethos/core/settings.py": "Settings dataclass (defaults and validation)",
+    "bb_ethos/gui/": "PySide6 window, table model, settings dialog, worker thread, saved-settings store",
+    "bb_ethos/cli.py": "headless interface (same engine)",
+    "tests/": "unit, GUI (offscreen Qt) and real-data acceptance tests (real data only with BB_REALDATA=1)",
+    "build/build_portable.py": "builds dist/portable/BB_ethos_v<version>.zip"
+  },
+  "input": {
+    "user_selects": "one data folder (local path, mapped drive or UNC path)",
+    "discovery": {
+      "file_name": "infer_labels_probs.csv",
+      "max_depth_below_chosen_folder": 4,
+      "one_hit_is": "one recording (one animal in one session)",
+      "animal_name": "name of the nearest parent folder that is not 'ethos'; duplicates get a numeric suffix and a warning",
+      "folder_name_pattern": "<date>_<time>_<id...>, e.g. 2026-10-07_22-52-43_3-1-id-iso"
+    },
+    "csv_columns": {
+      "behavior_columns": "every column named prob_<behavior>; each is one analyzable behavior",
+      "example_columns": ["frame", "prob_not_moving", "prob_locomotion", "prob_rear", "prob_groom", "prob_lick", "prob_scratch", "prob_others", "pred_idx"],
+      "default_behaviors": "all prob_<behavior> columns except 'others'",
+      "other_columns": "ignored",
+      "missing_or_unreadable": "that recording is skipped with a plain-language message naming the file; the rest of the batch continues"
+    },
+    "frame_rate": "not stored in the ethos files; a setting (default 45 fps)",
+    "summary_files": {
+      "pattern": "ethos_summary_*.csv in the chosen folder (optional)",
+      "variables": "every 'PV: <name>' column; shown without the prefix. Capture date, Capture time and Animal id are added as optional pseudo-variables. Columns constant across all animals are hidden.",
+      "join_key": ["capture date", "capture time (24 h, seconds)", "leading numeric id of the animal name (3.1_ID_iso, 3-1-id-iso and 3.1 all match id 3-1)"],
+      "no_match": "status 'no summary row', variable cells blank, group must be typed; never silently dropped"
+    },
+    "distance_file": {
+      "name": "features.h5",
+      "location": "in the animal folder, beside the ethos folder (or beside the csv if there is no ethos folder); case-insensitive; no other location is searched",
+      "datasets_read": ["centroid_x", "centroid_y", "fps", "frame_count"],
+      "group": "the single top-level group that contains centroid_x (UUID-named, so never hardcoded)"
+    }
+  },
+  "grouping": {
+    "recording_identity": ["capture date", "capture time", "animal id"],
+    "identity_note": "animal id alone is NOT unique: the same id can appear in different capture sessions",
+    "automatic_layer": {
+      "control": "variable chips under 'Group by'",
+      "rule": "group = the combination of the values of all ticked variables",
+      "label_format": "'<variable> <value>' parts joined with ' + ', e.g. 'Compound Itch-X + Dose 0.1'",
+      "nothing_ticked": "Group column is empty (fully manual)",
+      "animal_id_only": "one group per animal"
+    },
+    "manual_layer": {
+      "how": ["type in a Group cell", "paste a column from Excel into the Group column", "right-click selected rows > Set group for selected rows..."],
+      "rule": "a manual value always wins over the automatic one and survives changing the ticked variables",
+      "reset": ["clear the cell or press Delete", "Edit > Reset selected rows to automatic", "Edit > Reset all groups to automatic"],
+      "exclude": "untick 'Use' to leave a recording out of the run without deleting it"
+    },
+    "group_strip": {
+      "rename": "click a group; storing the new name as manual overrides on its members",
+      "merge": "give two groups the same name",
+      "order": "alphabetical by default (natural sort: 0 < 0.1 < 0.3 < 1); right-click a group > Move earlier / later gives a custom order and switches alphabetical off"
+    },
+    "save_load": {
+      "menu": "File > Save grouping... / Load grouping...",
+      "format": "CSV: recording identity, ticked variables, group, is_manual",
+      "matching": "on recording identity, so it works on a copy of the data"
+    },
+    "run_is_blocked_when": ["no recording is ticked 'Use'", "a ticked recording has no group (it is highlighted red)"]
+  },
+  "definitions": {
+    "on_frame": "probability of the behavior > threshold (strictly greater)",
+    "bout": "maximal run of consecutive on-frames; no minimum length; no gap merging",
+    "bout_time": "a bout is attributed to the time of its FIRST frame (for cumulative and for binned bouts)",
+    "seconds": "on-frames / fps",
+    "units": ["seconds", "minutes", "bouts"],
+    "no_frame_counts_in_outputs": true,
+    "cumulative": {
+      "computed": "at full frame resolution, then sampled",
+      "row_t": "value over the first t seconds; t = 0, step, 2*step, ... up to ceil(duration / step), so the last value always equals the recording total",
+      "shorter_recordings": "blank (not zero) after they end"
+    },
+    "binned": {
+      "bin_width": "bin_minutes",
+      "seconds": "on-seconds inside the bin",
+      "bouts": "bouts that START inside the bin (a bout spanning a bin edge is counted once, where it starts)",
+      "last_partial_bin": "kept, counts only data that exists; blank beyond the end of a recording",
+      "row_labels": "0-5 min, 5-10 min, ..."
+    },
+    "distance": {
+      "source": "sum of frame-to-frame centroid steps from features.h5",
+      "frames_used": "every frame, including those where animal_detection is False",
+      "unit": "cm = pixels / (pixels_per_mm * 10), or px",
+      "cumulative": "distance in the first t seconds",
+      "binned": "steps that end inside the bin",
+      "animals_without_file": "blank, with a warning; behaviors still run"
+    }
+  },
+  "settings": {
+    "$comment": "Defaults are checked against bb_ethos/core/settings.py by tests/test_spec.py. Frame rate, thresholds, bin width and step are under Advanced in the Settings dialog.",
+    "fps": {"default": 45.0, "must": "> 0"},
+    "default_threshold": {"default": 0.95, "range": [0, 1]},
+    "thresholds": {"default": {}, "meaning": "per-behavior overrides of default_threshold"},
+    "bin_minutes": {"default": 5.0, "must": "> 0"},
+    "step_seconds": {"default": 1.0, "must": "> 0"},
+    "behaviors": {"default": ["locomotion", "groom", "lick", "scratch"], "note": "in practice the app follows 'all except others' for each folder until the user changes the selection (behaviors_customized)"},
+    "behaviors_customized": {"default": false},
+    "export_csv": {"default": false, "meaning": "also write every sheet as a CSV"},
+    "alphabetical_groups": {"default": true},
+    "distance_enabled": {"default": true},
+    "pixels_per_mm": {"default": 9.3, "must": "> 0 when distance is enabled"},
+    "distance_unit": {"default": "cm", "allowed": ["cm", "px"]},
+    "persisted_in": "%APPDATA%\\BB_ethos (versioned settings file)"
+  },
+  "outputs": {
+    "location": "the data folder by default; Documents\\BB_ethos_results if that is not writable; or the folder chosen in Settings",
+    "file_name": "<datafolder>_<Cumulative|Binned|Summary>_<YYYYMMDD-HHMM>.xlsx",
+    "files": {
+      "Cumulative": {
+        "sheets": "one per behavior and measure: '<Behavior> (seconds)' and '<Behavior> (bouts)', plus 'Distance (cm)' or 'Distance (px)' when distance is on, plus 'Run info'",
+        "first_column": "Time (s)",
+        "first_row": "group name, repeated for every animal in the group",
+        "columns": "one per animal, ordered by group, then capture time, then animal id (each group is a contiguous block)",
+        "rows": "t = 0 .. ceil(duration/step)"
+      },
+      "Binned": {
+        "sheets": "same scheme as Cumulative",
+        "first_column": "Time bin",
+        "rows": "one per bin"
+      },
+      "Summary": {
+        "sheets": ["Summary", "Run info"],
+        "rows": "one per animal",
+        "columns": ["Group", "Animal", "Capture date", "Capture time", "Recording length (min)", "then per behavior: '<Behavior> total (seconds)', '<Behavior> bouts', '<Behavior> mean bout (seconds)', '<Behavior> median bout (seconds)', '<Behavior> % of recording time'", "with distance on: total distance and mean speed"]
+      }
+    },
+    "run_info_sheet": "software version, date/time, input folder, fps, thresholds, step, bin width, behaviors, grouped-by variables, manual overrides, distance status, warnings, definitions, and per-animal source file, frame count and length",
+    "optional_csv": "every sheet also as CSV when export_csv is on"
+  },
+  "invariants": [
+    "last cumulative value == Summary total seconds == sum of binned seconds, for every animal and behavior; likewise for bouts",
+    "recordings of different lengths coexist in one batch; shorter ones are blank, not zero, after their end",
+    "a bout spanning a bin edge is counted once, in the bin where it starts",
+    "an edited Group cell survives toggling Group-by chips; 'reset to automatic' restores the computed group",
+    "two groups renamed to the same name merge into one",
+    "a recording with no summary row is never dropped silently",
+    "one unreadable recording never aborts the batch"
+  ],
+  "cli": {
+    "usage": "python -m bb_ethos cli <groups|run> <folder> [options]",
+    "commands": {
+      "groups": "print the recordings and the groups that the current grouping produces",
+      "run": "run the analysis and write the three workbooks"
+    },
+    "common_flags": ["--group-by VAR [VAR ...]", "--grouping FILE.csv"],
+    "run_flags": ["--out DIR", "--fps", "--threshold", "--bin-minutes", "--step", "--behaviors NAME [NAME ...]", "--csv", "--no-distance", "--px-per-mm", "--distance-unit {cm,px}"],
+    "exit_codes": {"0": "ok", "2": "data error (plain-language message on stderr)"}
+  },
+  "ui": {
+    "layout_top_to_bottom": ["banner", "Data folder bar (Change folder)", "Group by chips", "recordings table (Use, Animal, Capture, one column per visible variable, Group, Length, Status)", "Groups strip", "settings summary line + Edit...", "bottom bar ('N of M selected', output folder, Run)", "status line + Open output folder"],
+    "drag_and_drop": "a folder can be dropped onto the window",
+    "status_values": ["Ready", "Needs a group", "no summary row", "Not used", "plus a plain-language reason when a recording cannot be read"],
+    "errors": "plain language in the window; full trace goes to a log file; startup failures write %APPDATA%\\BB_ethos\\startup_error.log"
+  },
+  "distribution": {
+    "format": "BB_ethos_v<version>.zip: folder with the official embeddable Python, the app and libraries, 'Start BB ethos.bat' and 'Start BB ethos (shows errors).bat'",
+    "reason": "managed machines (Defender for Endpoint) blocked an unsigned PyInstaller .exe; the portable folder runs normally",
+    "build": "python build\\build_portable.py"
+  },
+  "non_goals": ["plotting (Prism is used)", "statistics", "hindpaw luminescence / spectrograms", "video scratch-event extraction", "model-label (argmax / pred_idx) mode", "minimum bout duration or gap merging", "auto-update", "macOS / Linux builds"],
+  "backlog": ["export per-bout lengths for histograms", "rule-based labelling ('IL-31 = 0 and CQ = 0 -> naive')", "per-group colors", "app icon and code signing", "readable dark-mode theme"],
+  "contributing": {
+    "workflow": ["python -m venv .venv", ".venv\\Scripts\\pip install -r requirements.txt", ".venv\\Scripts\\python -m pytest"],
+    "rules": [
+      "core/ stays free of GUI imports",
+      "any change to a definition in this file needs a matching change in the Run info 'Definitions' text, the tests and the README",
+      "synthetic test data lives in tests/helpers.py; do not commit real recordings",
+      "run python docs/make_screenshots.py after a visible UI change"
+    ]
+  }
+}

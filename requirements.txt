@@ -1,0 +1,7 @@
+numpy
+pandas
+openpyxl
+h5py
+PySide6-Essentials
+pytest
+pyinstaller
