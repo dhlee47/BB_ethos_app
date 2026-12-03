@@ -15,7 +15,8 @@ Guiding principle (unchanged): accessibility over scientific sophistication.
 
 ## 2. Findings from the sample files (inspected 2026-10-30)
 
-Sample: `S:\Users\<user>\Blackbox\<study-code>\261026_DLC\2026-10-26_22-25-23_1\`
+Sample: one recording folder from a DeepLabCut tracking run,
+`<session>/<capture-timestamp>/` (not public; inspected locally).
 
 | File | Contents | Use |
 |---|---|---|

@@ -20,7 +20,10 @@ _UNIT_PAREN = re.compile(r"^(.*?)\s*\(([^)]*)\)\s*$")
 
 
 def split_name_unit(variable: str):
-    """'IL-31 (mpk)' -> ('IL-31', 'mpk'); '5HT umol/site' -> ('5HT', 'umol/site')."""
+    """Split a summary-file column name into its label and its unit, so the unit can be shown
+    next to the value instead of inside the variable's name.
+
+    'Compound (mpk)' -> ('Compound', 'mpk');  'Dose umol/site' -> ('Dose', 'umol/site')."""
     m = _UNIT_PAREN.match(variable)
     if m:
         return m.group(1).strip(), m.group(2).strip()

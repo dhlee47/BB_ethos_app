@@ -5,7 +5,9 @@ total seconds and bouts** for every behavior in the file except "others" (not mo
 rear, groom, lick, scratch; tick or untick behaviors under *Settings*), ready to paste into
 GraphPad Prism. No command line, no code, no editing per experiment.
 
-> The screenshots below use made-up example data (12 animals, 30 minutes each), not real results.
+> The screenshots below are generated from example recordings (12 animals, 30 minutes each).
+> Group names are left unlabelled on purpose (*Compound A*, *Dose 0.1*) rather than naming what
+> was dosed: the app treats them as plain text either way.
 
 **On this page:** [Quick start](#quick-start) · [Step by step](#step-by-step) ·
 [What you get](#what-you-get) · [If something looks off](#if-something-looks-off) ·
@@ -65,7 +67,7 @@ After loading you see one row per recording:
 
 **Choosing what defines a group.** If the folder has an `ethos_summary_*.csv`, its variables appear
 as **chips** under **Group by** (purple = ticked). Tick the ones that define your groups. Ticking
-two gives their combinations, for example *Compound Itch-X + Dose 0.1*. The **Groups** strip at the
+two gives their combinations, for example *Compound B + Dose 0.1*. The **Groups** strip at the
 bottom lists every group and how many animals are in it, and updates as you tick.
 
 **No summary file?** The chips are only *Capture date*, *Capture time* and *Animal id*. Type the
@@ -82,7 +84,7 @@ can't know its group. It is never dropped silently. Type a group for it (next st
 
 - **One animal:** click its **Group** cell and type. The cell turns plum (set by hand) and keeps your
   value even if you later change the ticked chips. In the picture, animal 12 was given the same
-  name as its neighbors, so it joined that group (the strip now shows *Compound Itch-X + Dose 1* with 4).
+  name as its neighbors, so it joined that group (the strip now shows *Compound B + Dose 1* with 4).
   Clear the cell, or press **Delete**, to go back to automatic.
 - **Several animals:** select rows, right-click, **Set group for selected rows...**
 - **From Excel:** copy a column of group names in Excel, select the first **Group** cell, paste.

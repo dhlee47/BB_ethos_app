@@ -8,8 +8,8 @@ A double-click Windows app that turns ethos inference output into
 Prism-ready tables of scratch / lick / groom / locomotion **bouts** and
 **seconds** — cumulative, binned, and total — with no command line, no Python
 install, and no code edits per experiment. Replaces the ad-hoc scripts in
-`blb_backscratcher/scripts` (cum_scratch.py, bin_scratch.py, ...) and the
-`ethos_*.py` scripts developed in the <study-code> working folder.
+an earlier folder of one-off analysis scripts (`cum_scratch.py`, `bin_scratch.py`,
+`ethos_*.py`) that had to be hand-edited for every new experiment.
 
 Guiding principle: accessibility over scientific sophistication.
 
@@ -24,9 +24,9 @@ Development happens locally in a new folder; a shared repo comes later.
 ## 2. Users and constraints
 
 - Lab members who do not use a terminal. They plot in GraphPad Prism.
-- Windows. Data may be on a local drive OR on the network share (UNC path
-  such as `\\<fileserver>\GROUPS\...` or a mapped drive such as `S:\...`). The
-  app must not depend on a particular drive letter.
+- Windows. Data may sit on a local drive OR on a shared network volume, reached
+  either as a UNC path (`\\<server>\<share>\...`) or as a mapped drive letter.
+  The app must not depend on any particular drive letter.
 - Recordings vary: 30 min, 45 min, 3 h, and lengths that are not a multiple
   of the bin size (e.g. 477,285 frames). Must all work in one batch.
 
@@ -73,10 +73,10 @@ manual layer of per-animal overrides that always wins.
 
 ### 4b. Automatic layer ("Group by")
 - A row of chips, one per variable. Ticking one or more variables sets
-  group = the combination (intersection) of their values, e.g. IL-31 +
-  CQ -> one group per distinct (IL-31, CQ) pair.
-- Auto label is generated from the values, e.g. `IL-31 0.25 + CQ 0`
-  (variable name and value, joined with " + "); single variable -> `5HT 0.1`.
+  group = the combination (intersection) of their values, e.g. Compound +
+  Dose -> one group per distinct (Compound, Dose) pair.
+- Auto label is generated from the values, e.g. `Compound A + Dose 0.25`
+  (variable name and value, joined with " + "); single variable -> `Dose 0.1`.
 - Ticking only "Animal id" gives one group per animal. Ticking nothing
   leaves the Group column empty for fully manual grouping.
 - The group list with counts updates live as chips are toggled.
@@ -238,8 +238,10 @@ New project folder `backscratcher_app/` (separate from the cookiecutter repo):
 
 ## 9. Acceptance tests (golden data already exists)
 
-Use real data in `\\<fileserver>\...\Blackbox` with outputs already produced and
-sanity-checked in this project:
+Compare against three real recording sessions whose outputs were already produced
+and hand-checked by the scripts this app replaces. Sessions are referred to by
+capture date only; the recordings are not public, and the tests read their
+location from an environment variable (see `tests/test_realdata.py`):
 
 1. 261007 (16 animals, 30 min): with threshold 0.95, binned seconds x 45 =
    existing `5min_<behavior>.csv` frame counts, exactly.
@@ -254,14 +256,14 @@ sanity-checked in this project:
    edge (counted once, in the bin where it starts), all-off and all-on
    signals, non-default fps / bin width / downsample interval.
 6. Grouping (real data, no GUI needed):
-   - 261007: ticking `5HT umol/site` yields 4 groups of 4.
-   - 260909: ticking IL-31 + CQ yields the same 5 treatment combinations
-     found earlier (naive = 8, 0.25 = 8, 0.5 = 8, 1.0 = 8, CQ = 4); animal
-     id "4.2" under two capture times stays two separate recordings.
+   - 261007: ticking the single dose variable yields 4 groups of 4.
+   - 260909: ticking the two treatment variables yields the same 5
+     combinations found earlier (8, 8, 8, 8, 4); animal id "4.2" under two
+     capture times stays two separate recordings.
    - 260916: folder `3-1-id-iso` matches summary name `3.1_ID_iso`; the
-     naive (5HT-less) and sc-vehicle animals share identical variables and
-     only separate via manual override; the override survives toggling a
-     chip, and "reset to auto" restores the computed group.
+     untreated and vehicle animals share identical variables and only
+     separate via manual override; the override survives toggling a chip,
+     and "reset to auto" restores the computed group.
    - Renaming two groups to one name merges them; saving and reloading a
      grouping on a copy of the data reproduces the same groups.
    - A recording with no summary row appears with Status "no summary row"
@@ -327,7 +329,7 @@ Built as `BB_ethos_app/` (package `bb_ethos`). Differences from, and additions t
 - Per-bout lengths (for bout-length histograms in Prism) are computed but not exported; the Summary
   has mean and median only.
 - No app icon, code signing, or auto-update (Windows SmartScreen may warn on first run).
-- Rule-based labelling ("IL-31 = 0 and CQ = 0 -> naive") and per-group colors.
+- Rule-based labelling ("both treatment variables = 0 -> untreated") and per-group colors.
 
 ### Distribution (decided: portable folder, not a PyInstaller .exe)
 On the lab's managed Windows machines Microsoft Defender for Endpoint (tamper-protected) refused
@@ -348,7 +350,7 @@ A startup failure shows a message box and writes `%APPDATA%\BB_ethos\startup_err
 3. Frame rate, threshold, bin width, cumulative step and per-behavior thresholds moved under a collapsed
    **Advanced** section of Settings. The one-line settings summary in the main window still shows them.
 4. **Alphabetical group order is on by default** (natural sort: "0" < "0.1" < "0.3" < "1").
-5. Colors echo the <employer> pipeline page (forest green #2B5F51, teal #57B6B3, plum #993366 on pale
+5. Colors echo the internal web tool these users already work in (forest green #2B5F51, teal #57B6B3, plum #993366 on pale
    mint #F1F8F8): green banner, Run button and ticked chips; teal tint for automatic groups; plum for
    hand-set groups; red only for "needs a group". Text stays dark for legibility.
 - The settings file is versioned (schema 2). Older saved settings keep their parameters but take the

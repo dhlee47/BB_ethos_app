@@ -1,7 +1,19 @@
-"""Acceptance tests against real lab data and outputs produced earlier.
+"""Acceptance tests that re-analyse three real recording sessions and compare the result,
+number for number, against output an earlier hand-checked set of scripts produced for those
+same sessions.
 
-Run with:  set BB_REALDATA=1 && python -m pytest tests/test_realdata.py -v
-Needs access to the network share. Skipped otherwise.
+This is the strongest correctness evidence the project has: it shows the rewrite reproduces
+the analysis it replaced, rather than merely being self-consistent.
+
+The recordings themselves are not public, so these tests are opt-in and skip by default.
+To run them, point the environment variables below at your own copy of the data:
+
+    set BB_REALDATA=1
+    set BB_REALDATA_ROOT=D:\\recordings
+    set BB_REALDATA_SESSIONS=261007=setA/261007,260909=setB/260909,260916=setB/260916
+    python -m pytest tests/test_realdata.py -v
+
+Every other test in tests/ runs on synthetic data and needs none of this.
 """
 
 import os
@@ -14,17 +26,25 @@ import pytest
 from bb_ethos.core import io, pipeline
 from bb_ethos.core.settings import Settings
 
-BASE = Path(r"\\<fileserver>\GROUPS\BiologyShared\Users\<user>\Blackbox")
+# Where the recordings live, and which sub-path holds each session. Both come from the person
+# running the tests, so no site-specific path is baked into the repository.
+BASE = Path(os.environ.get("BB_REALDATA_ROOT", "<set BB_REALDATA_ROOT>"))
+_DEFAULT_SESSIONS = "261007=setA/261007,260909=setB/260909,260916=setB/260916"
 DATASETS = {
-    "261007": BASE / "<study-code>" / "261007",
-    "260909": BASE / "<study-code>" / "260909",
-    "260916": BASE / "<study-code>" / "260916",
+    tag: BASE / sub
+    for tag, sub in (
+        entry.split("=", 1)
+        for entry in os.environ.get("BB_REALDATA_SESSIONS", _DEFAULT_SESSIONS).split(",")
+    )
 }
+
+# Recordings run at 45 frames per second. The ethos files carry no frame rate of their own,
+# which is exactly why it is a user-visible setting in the app.
 FPS = 45
 
 pytestmark = pytest.mark.realdata
 if not os.environ.get("BB_REALDATA"):
-    pytestmark = [pytest.mark.realdata, pytest.mark.skip(reason="set BB_REALDATA=1 to run")]
+    pytestmark = [pytest.mark.realdata, pytest.mark.skip(reason="set BB_REALDATA=1 and BB_REALDATA_ROOT to run")]
 
 
 _cache = {}

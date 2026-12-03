@@ -5,8 +5,9 @@ import sys
 import tempfile
 from pathlib import Path
 
-# Colors echo the <employer> pipeline page (deep green, teal, plum on pale mint), kept soft and
-# high-contrast so tables stay easy to read.
+# The palette (deep green, teal and plum on pale mint) deliberately echoes the internal web
+# tool these users already live in, so the app reads as part of the same toolset rather than a
+# stray script. Every shade is kept soft and high-contrast so dense tables stay legible.
 GREEN, GREEN_DARK, TEAL = "#2B5F51", "#224C41", "#57B6B3"
 TEAL_TINT, MINT, HEADER_BG = "#E4F3F2", "#F1F8F8", "#E3EFEF"
 PLUM, PLUM_DARK, PLUM_TINT = "#993366", "#6E2349", "#F6E6EE"

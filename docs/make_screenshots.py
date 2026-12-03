@@ -34,12 +34,14 @@ rng = np.random.default_rng(7)
 def make_dataset(base: Path) -> Path:
     data = base / "Example_experiment"
     data.mkdir()
-    rows, treatments = [], [("Saline", "0"), ("Itch-X", "0.1"), ("Itch-X", "1")]
+    # Group names are deliberately neutral: the app does not care what a compound is called,
+    # and the documentation should not state what is being dosed.
+    rows, treatments = [], [("A", "0"), ("B", "0.1"), ("B", "1")]
     n = 0
     for tname, dose in treatments:
         for _ in range(4):
             n += 1
-            rate = {"Saline": 3, "Itch-X": 6 if dose == "0.1" else 11}[tname]
+            rate = {"A": 3, "B": 6 if dose == "0.1" else 11}[tname]
             runs = {"scratch": [], "groom": [], "lick": []}
             for beh, k in (("scratch", rate), ("groom", 5), ("lick", 3)):
                 starts = np.sort(rng.integers(0, FRAMES - 600, k))
@@ -118,7 +120,7 @@ def main():
     shot(win, "02_loaded.png")          # animal 12 has no summary row, so it needs a group
 
     last = win.model.rowCount() - 1
-    win.model.setData(win.model.index(last, win.model.group_column), "Compound Itch-X + Dose 1")
+    win.model.setData(win.model.index(last, win.model.group_column), "Compound B + Dose 1")
     shot(win, "03_manual_group.png")
     win.table.clearSelection()
 
