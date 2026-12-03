@@ -1,226 +1,282 @@
-# BB ethos
+# Ethogram to Prism
 
-BB ethos turns **ethos behavior-probability output** into Excel tables of **cumulative, binned and
-total seconds and bouts** for every behavior in the file except "others" (not moving, locomotion,
-rear, groom, lick, scratch; tick or untick behaviors under *Settings*), ready to paste into
-GraphPad Prism. No command line, no code, no editing per experiment.
+**Turn a behaviour classifier's frame-by-frame output into the Excel tables a scientist actually
+plots — cumulative, binned and total seconds and bouts — with no command line and no code edits
+between experiments.**
 
-> The screenshots below are generated from example recordings (12 animals, 30 minutes each).
-> Group names are left unlabelled on purpose (*Compound A*, *Dose 0.1*) rather than naming what
-> was dosed: the app treats them as plain text either way.
+![Python](https://img.shields.io/badge/python-3.14-blue)
+![GUI](https://img.shields.io/badge/GUI-PySide6-41cd52)
+![Platform](https://img.shields.io/badge/platform-Windows-lightgrey)
+![Tests](https://img.shields.io/badge/tests-81%20passing-brightgreen)
+![Version](https://img.shields.io/badge/version-1.1.0-informational)
 
-**On this page:** [Quick start](#quick-start) · [Step by step](#step-by-step) ·
-[What you get](#what-you-get) · [If something looks off](#if-something-looks-off) ·
-[Tips](#tips) · [For developers and LLM collaborators](#for-developers-and-llm-collaborators)
+![The main window after loading a folder of recordings](docs/img/03_manual_group.png)
+
+*One row per recording. Group membership is computed from whatever variables you tick, and any
+cell can be overridden by hand — the plum cell is a manual override, the red row is an animal
+that has no group yet and is blocking the run rather than being silently dropped.*
+
+[Who it's for](#who-its-for) · [Quick start](#quick-start) · [How it works](#how-it-works-step-by-step) ·
+[What you get](#what-you-get) · [How it was validated](#how-it-was-validated) ·
+[Example data](#example-data) · [Limits](#limits-and-non-goals) · [For developers](#for-developers)
+
+> **About the screenshots.** They are generated from real-format example recordings — 12
+> animals, 30 minutes each. Group names are left unlabelled (*Compound A*, *Dose 0.1*) rather
+> than naming what was dosed; the app treats them as plain text either way.
 
 ---
+
+## Who it's for
+
+Behavioural scientists who run a pose-tracking classifier over hours of video, get a
+frame-by-frame probability file per animal, and need **seconds and bouts per group, ready to
+paste into GraphPad Prism**.
+
+They do not use a terminal. That constraint drove every design decision here.
+
+## What problem it solves
+
+The thing this replaced was a folder of one-off Python scripts — `cum_scratch.py`,
+`bin_scratch.py` and friends — where **the group assignments were hardcoded in the source**.
+Every new experiment meant editing Python, which meant the one person who could edit Python was
+a bottleneck for every analysis in the lab.
+
+Three things had to be true to remove that bottleneck:
+
+1. **Grouping must be data-driven, never hardcoded.** Groups are computed from whichever
+   metadata variables the user ticks, combined automatically, with per-animal manual overrides
+   that always win and survive re-ticking.
+2. **Nothing may be silently dropped.** An animal missing from the metadata file is the normal
+   case, not an exception. It shows up red, it blocks the run, and it tells you why.
+3. **It must run on a locked-down lab machine with no Python.** See
+   [distribution](#distribution-why-this-ships-as-a-folder-and-not-an-exe) — this turned out to
+   be the hardest requirement of the three.
 
 ## Quick start
 
-1. Unzip `BB_ethos_v<version>.zip` to your own disk, double-click **Start BB ethos.bat**.
-2. **Choose folder...** (the one that holds your animal folders).
-3. Tick the **Group by** chips that define your groups. Fix any red rows.
-4. Click **Run**, then open the three Excel files and copy columns into Prism.
+For users: unzip `BB_ethos_v<version>.zip` somewhere local and double-click
+**`Start BB ethos.bat`**. No Python, no install, no admin rights.
 
----
+From source:
 
-## Step by step
+```bash
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\python run_app.py
+```
 
-### 1. Install (once)
+Headless, same engine:
 
-1. Copy `BB_ethos_v<version>.zip` to your own computer (Documents or the Desktop is fine). Don't run
-   it from the network drive: it starts faster from your own disk.
-2. Right-click the zip, choose **Extract All**.
-3. Open the new folder and double-click **Start BB ethos.bat**.
-   - The first start can take a few seconds while Windows checks the files.
-   - If nothing opens, double-click **Start BB ethos (shows errors).bat** instead and send the
-     message you see to whoever maintains the app.
+```bash
+.venv\Scripts\python -m bb_ethos cli run <folder> --out <dir>
+```
 
-To update, unzip the new version next to the old one. Your settings are kept.
+## How it works, step by step
 
-### 2. Choose your data folder
+### 1. Point it at a folder
 
 ![The empty start window](docs/img/01_start.png)
 
-Click **Choose folder...** and pick the folder that holds your animal folders. Each animal folder
-has an `ethos` folder inside it. You can also **drag the folder onto the window**. Data can be on
-your computer or on the network share.
+Choose (or drag in) the folder holding your animal folders. It searches up to four levels deep
+for `infer_labels_probs.csv`; each hit is one recording. Local disk or network share, any drive
+letter — the path is never assumed.
 
-BB ethos looks up to four folders down for files called `infer_labels_probs.csv`; each one is one
-recording. If you see *No ethos output was found*, you picked a folder that is too deep or too
-shallow: pick the one that contains the animal folders.
-
-### 3. Check the table and the groups
+### 2. Check the table and define the groups
 
 ![The window after loading a folder](docs/img/02_loaded.png)
 
-After loading you see one row per recording:
+One row per recording, with the metadata joined on from the summary file. Recording identity is
+**(capture date, capture time, animal id)** — not the animal id alone, because the same id
+legitimately recurs across sessions with different treatments, and collapsing them would merge
+two different animals.
 
-| Column | What it is |
-|---|---|
-| **Use** | Untick to leave an animal out of this run (it is not deleted). |
-| **Animal**, **Capture** | The animal id and when it was recorded, read from the folder name. |
-| *(variable columns)* | The treatment information from the `ethos_summary_*.csv` file, if your folder has one (here *Compound* and *Dose*). |
-| **Group** | The group this animal will be in, in the output tables. |
-| **Length** | Recording length. |
-| **Status** | *Ready*, or what is wrong (see [If something looks off](#if-something-looks-off)). |
+The **Group by** chips are the core idea: tick the variables that define your groups and the
+combinations are generated for you, with live counts. Tick two and you get their intersection.
+Tick nothing and you group entirely by hand.
 
-**Choosing what defines a group.** If the folder has an `ethos_summary_*.csv`, its variables appear
-as **chips** under **Group by** (purple = ticked). Tick the ones that define your groups. Ticking
-two gives their combinations, for example *Compound B + Dose 0.1*. The **Groups** strip at the
-bottom lists every group and how many animals are in it, and updates as you tick.
+The red row is the point. That animal is not in the summary file, so the app cannot know its
+group — so it says so, and **Run stays blocked** until you resolve it.
 
-**No summary file?** The chips are only *Capture date*, *Capture time* and *Animal id*. Type the
-groups yourself (below). To give every animal its own group, tick *Animal id* (and *Capture time*
-too if the same ids are reused in different sessions).
-
-**Red row, "Needs a group".** In the picture, animal 12 is not in the summary file, so the app
-can't know its group. It is never dropped silently. Type a group for it (next step), or untick
-**Use**. **Run** stays blocked until every ticked row has a group.
-
-### 4. Change a group by hand (optional)
+### 3. Override anything by hand
 
 ![A group typed by hand shows in plum](docs/img/03_manual_group.png)
 
-- **One animal:** click its **Group** cell and type. The cell turns plum (set by hand) and keeps your
-  value even if you later change the ticked chips. In the picture, animal 12 was given the same
-  name as its neighbors, so it joined that group (the strip now shows *Compound B + Dose 1* with 4).
-  Clear the cell, or press **Delete**, to go back to automatic.
-- **Several animals:** select rows, right-click, **Set group for selected rows...**
-- **From Excel:** copy a column of group names in Excel, select the first **Group** cell, paste.
-- **Rename a group** for all its members: click its name in the **Groups** strip. Giving two groups
-  the same name **merges** them.
-- **Order of the groups** in the output: alphabetical by default (so each group is one block). To put
-  the control first, right-click a group in the strip and choose **Move earlier in the output**.
-- **Start over:** **Edit > Reset all groups to automatic**.
+Type into any Group cell and it turns plum: set by hand, and it keeps that value even if you
+later change which chips are ticked. Select rows to set several at once, paste a column
+straight from Excel, or click a group's name to rename it everywhere — giving two groups the
+same name merges them.
 
-**Keep your grouping for later.** **File > Save grouping...** writes a small CSV. **File > Load
-grouping...** brings it back. It matches on capture date, time and animal id, so it also works on a
-copy of the data.
+Grouping can be saved and reloaded, matching on recording identity, so it works on a copy of
+the data and makes a re-run reproducible.
 
-### 5. Check the settings (usually leave them alone)
+### 4. Check the settings
 
 ![The Settings window](docs/img/04_settings.png)
 
-The line above the **Run** button summarizes the settings (here: *45 fps, threshold 0.95, 5 min
-bins, 1 s steps*). Click **Edit...** to change them.
+Mostly leave them alone. The one that matters is **frame rate** — the classifier's output does
+not record it, so if your recordings are not 45 fps, every number scales by that ratio. It is
+deliberately surfaced in the one-line summary above Run rather than buried, and written into
+every output file.
 
-- **Behaviors to analyze:** tick the ones you want (everything except *Others* by default).
-- **Save results to:** leave empty to save next to your data.
-- **Also save every sheet as a CSV file.**
-- **Order groups alphabetically in the output.**
-- **Distance traveled:** on when the animal folders have a `features.h5` beside the `ethos` folder
-  (greyed out if none is found).
-- **Advanced** (click to open): frame rate (default 45 fps; it isn't stored in the ethos files),
-  threshold (default 0.95; a frame counts as the behavior when its probability is **above** it),
-  bin width (default 5 minutes), step of the cumulative tables (default 1 second), and for
-  distance the calibration (default 9.3 pixels per mm) and unit (cm or px).
-
-### 6. Run
+### 5. Run
 
 ![After a run](docs/img/05_done.png)
 
-Click **Run**. A progress bar shows each animal as it is read, and you can **Cancel** (nothing is
-written if you do). When it says *Done. Wrote 3 workbooks to ...*, click **Open output folder**.
-
-### 7. Use the results in Prism
-
-![Layout of the Binned file](docs/img/06_binned_sheet.png)
-
-*The top-left of one sheet in the Binned file.*
-
-Open the Excel files. Each data sheet has the **group name in the first row**, repeated for every
-animal in that group, and the columns are ordered group by group. Select a block, copy, and paste
-into a Prism *grouped* table: each group becomes a set of replicate subcolumns.
-
-![Layout of the Summary file](docs/img/07_summary_sheet.png)
-
-*The Summary file: one row per animal.*
-
----
+Progress per animal, a working Cancel that writes nothing, and then the output folder.
 
 ## What you get
 
-Three Excel files, named `<folder>_<type>_<date-time>.xlsx`:
+Three Excel workbooks, named `<folder>_<type>_<date-time>.xlsx`:
 
 | File | Sheets | Rows |
 |---|---|---|
-| `..._Cumulative_...xlsx` | one per behavior, in seconds and in bouts | time in seconds (every 1 s by default) |
-| `..._Binned_...xlsx` | one per behavior, in seconds and in bouts | one row per 5 minute bin (adjustable) |
-| `..._Summary_...xlsx` | one row per animal: total seconds, total bouts, mean and median bout length, percent of recording time | |
+| `..._Cumulative_...xlsx` | one per behaviour, in seconds and in bouts | every 1 s (adjustable) |
+| `..._Binned_...xlsx` | one per behaviour, in seconds and in bouts | one row per 5 min bin (adjustable) |
+| `..._Summary_...xlsx` | one row per animal | totals, mean/median bout length, % of time |
 
-**Distance traveled (optional).** If an animal folder has a `features.h5` beside its `ethos`
-folder, the Cumulative and Binned files get a `Distance (cm)` sheet and the Summary gets total
-distance and mean speed. Switch it on or off under *Settings*. Animals without a `features.h5`
-stay blank. Every frame is used, including those where the animal was not detected.
+![Layout of the Binned file](docs/img/06_binned_sheet.png)
 
-Every file also has a **Run info** sheet listing the settings, groups, manual overrides and source
-files, so a result can always be traced back.
+Each data sheet puts the **group name in row 1**, repeated for every animal in that group, with
+columns ordered group by group — so you select a block, copy, and paste into a Prism *grouped*
+table and each group lands as replicate subcolumns. That layout is the entire point of the
+output format.
 
-**How the numbers are defined**
+![Layout of the Summary file](docs/img/07_summary_sheet.png)
 
-- Units are **seconds**, **minutes** and **bouts**. There are no frame counts.
-- A **bout** is a run of consecutive frames above the threshold. It is counted at the time it starts,
-  so a bout that crosses a bin edge is counted once, in the bin where it began.
-- *Cumulative* at time t means the first t seconds of the recording. Its last value equals the
-  animal's total in the Summary, and the binned values add up to the same total.
-- Recordings of different lengths are fine. A shorter recording is **blank** (not zero) after it
-  ends. A final partial bin counts only the data that exists.
+Every workbook also carries a **Run info** sheet: version, settings, groups, manual overrides
+and per-animal source paths, so any number can be traced back to the file it came from.
 
----
+**Optional distance travelled.** Where an animal folder has a `features.h5` beside it, distance
+is computed from the centroid track and added as its own sheet plus Summary columns. Animals
+without one stay blank rather than blocking anything.
 
-## If something looks off
+### How the numbers are defined
 
-| You see | Meaning |
-|---|---|
-| **Needs a group** (red) | A ticked animal has no group. Type one, or untick *Use*. |
-| **no summary row** | That recording couldn't be matched to the summary file. Type its group. |
-| *No ethos output was found* | Choose the folder that contains the animal folders (it looks 4 levels down). |
-| A recording is skipped | Its file is missing a column or can't be read. The reason is listed in the message and in the Run info sheet. |
-| *Run* shows a message instead of running | It says what is missing: usually a recording without a group, or nothing ticked in *Use*. |
-| Distance is blank for an animal | No usable `features.h5` beside its `ethos` folder. The behavior sheets are unaffected. |
+The definitions are the contract, so they are stated rather than implied:
 
-## Tips
+- A **bout** is a run of consecutive frames above threshold, counted **at the time it starts** —
+  so a bout crossing a bin edge is counted once, in the bin where it began.
+- **Cumulative at time t** means the first *t* seconds. Its final value equals the Summary
+  total, and the binned values sum to the same total. This is asserted in the tests, not
+  assumed.
+- Units are seconds, minutes and bouts. **There are no frame counts anywhere in the output**,
+  because frame counts are the thing that silently breaks when the frame rate assumption is
+  wrong.
+- Recordings of different lengths batch together fine. A shorter one is **blank, not zero**,
+  past its end — zero would be a measurement, and there isn't one.
 
-- Windows dark mode can make some table colors hard to read. If so, switch Windows to light mode
-  while you use the app.
-- Frame rate matters: if your recordings are not 45 fps, set it under *Settings > Advanced*, or all
-  the seconds will be off by that ratio.
-- Starting from a copy of the data works fine; use *Save grouping* / *Load grouping* to repeat a grouping.
+## How it was validated
 
----
+**1. It reproduces the analysis it replaced, number for number.** This is the strongest
+evidence here. Three real recording sessions had already been analysed by the old scripts and
+hand-checked. The rewrite re-derives them and asserts equality:
 
-## For developers and LLM collaborators
+- binned seconds × 45 equal the old frame counts **exactly**, at threshold 0.95;
+- binned bout counts equal the old bout counts **exactly**, at threshold 0.90;
+- cumulative values agree with the earlier convention to within **1/45 s** — one frame, which is
+  the known definitional change from "sample at frame 45k" to "the first t seconds".
 
-**Machine-readable spec:** [`spec/bb_ethos.spec.json`](spec/bb_ethos.spec.json) describes the
-inputs, grouping rules, metric definitions, settings and defaults, output layout, CLI, invariants
-and non-goals in one JSON file. Point your own AI assistant at it, plus [`AGENTS.md`](AGENTS.md)
-(working rules for coding assistants). `tests/test_spec.py` fails if the spec's defaults, version
-or CLI flags drift from the code. The narrative design notes are in [`SPEC.md`](SPEC.md) and
-[`SPEC_distance.md`](SPEC_distance.md).
+Metadata joins were verified per session at **16/16, 16/16 and 36/36**, including a folder named
+`3-1-id-iso` matching a summary row written `3.1_ID_iso`, and ids reused across two capture
+times correctly staying separate recordings.
 
-```
-python -m venv .venv
-.venv\Scripts\pip install -r requirements.txt
-.venv\Scripts\python -m pytest                        # fast tests, no network needed
-set BB_REALDATA=1 && .venv\Scripts\python -m pytest tests\test_realdata.py   # needs the lab share
-.venv\Scripts\python run_app.py                       # the window
-.venv\Scripts\python -m bb_ethos cli run <folder> --out <dir>   # headless, same engine
-.venv\Scripts\python build\build_portable.py          # dist\portable\BB_ethos_v<version>.zip (recommended)
-.venv\Scripts\python -m bb_ethos --smoke-test %TEMP%\bb_smoke   # checks the whole stack with no screen
-.venv\Scripts\python docs\make_screenshots.py         # regenerates the images above (synthetic data)
-build\build.bat                                       # alternative: a PyInstaller .exe (see below)
+These recordings are not public, so the tests are opt-in: set `BB_REALDATA=1` plus
+`BB_REALDATA_ROOT` and `BB_REALDATA_SESSIONS`. They are the 25 skips below.
+
+**2. 81 tests that run anywhere**, on synthetic data, with an offscreen Qt:
+
+```bash
+.venv\Scripts\python -m pytest        # 81 passed, 25 skipped
 ```
 
-**Distribution.** `build_portable.py` builds a folder containing the official, signed embeddable
-Python plus the app and its libraries, with a double-click launcher (`Start BB ethos.bat`). No
-new executable is created, which matters where endpoint protection blocks unknown, unsigned
-programs: on the lab's managed machines Defender for Endpoint refused access to the PyInstaller
-`BB_ethos.exe` (`build\build.bat`), while the portable folder ran normally. The embeddable
-Python must match the interpreter running the build script (3.14); it is downloaded from
-python.org once and cached in `build\cache`. Update by building a new zip; settings live in
-`%APPDATA%\BB_ethos` and carry over.
+They cover the edge cases that quietly corrupt this kind of analysis: a bout at the very start
+or end of a file, a bout spanning a bin edge, all-off and all-on signals, a recording whose
+length is not a multiple of the bin, non-default frame rate and bin width, and a one-frame
+recording. Plus GUI tests for the grouping logic — that an override survives toggling a chip,
+that "reset to auto" restores the computed group, that renaming two groups merges them, and
+that a saved grouping reloads onto a copy of the data.
 
-Layout: `bb_ethos/core` is pure logic with no GUI (`io`, `grouping`, `metrics`, `tables`,
-`export`, `pipeline`); `bb_ethos/gui` is the PySide6 window; `tests/` holds unit, GUI and
-real-data acceptance tests.
+**3. The spec is executable.** [`spec/bb_ethos.spec.json`](spec/bb_ethos.spec.json) holds the
+settings defaults, version and CLI flags as data, and `tests/test_spec.py` **fails when the code
+drifts from it**. Documentation that can go stale silently is documentation that will.
+
+**4. The screenshots are generated.** `docs/make_screenshots.py` builds example recordings,
+drives the real window and captures each step, so the images above cannot drift from the app.
+
+**5. A whole-stack check with no screen**, for build machines:
+`python -m bb_ethos --smoke-test %TEMP%\bb_smoke`.
+
+**Measured throughput:** 16 three-hour recordings, about 560 MB read over a network share,
+export in roughly 75 seconds.
+
+### Distribution: why this ships as a folder and not an .exe
+
+Worth recording, because it is the kind of constraint that decides whether a tool gets used.
+
+The obvious answer was PyInstaller: one `BB_ethos.exe`, hand it over, done. On the lab's managed
+Windows machines, **Microsoft Defender for Endpoint — tamper-protected, not something a user can
+override — refused access to the freshly built, unsigned executable.** It could not be run, or
+even read.
+
+So the app ships instead as a zip containing the **official embeddable Python, signed by the
+Python Software Foundation**, the app, its libraries, and a `.bat` launcher. No new executable
+is created, so there is nothing unsigned for endpoint protection to quarantine. Settings live
+in `%APPDATA%` and survive an upgrade; a second launcher variant shows errors instead of
+swallowing them, and a startup failure writes `startup_error.log`.
+
+125 MB zipped, 336 MB unpacked, and it actually runs on the machines it needs to run on.
+
+## Example data
+
+No real recordings are committed. `docs/make_screenshots.py` generates example data in the real
+format — 12 animals, 30 minutes each at 45 fps, with realistic bout structure per behaviour —
+and deliberately leaves **animal 12 out of the summary file**, so the documentation always shows
+the unmatched-animal case rather than a clean one that never happens.
+
+Group names are unlabelled (`Compound A`, `Dose 0.1`). The app never interprets them, so nothing
+about its behaviour depends on what they stand for.
+
+The three real sessions used for acceptance testing stay private and are referenced only by
+capture date.
+
+## Limits and non-goals
+
+- **No plotting and no statistics.** They plot in Prism; competing with that would be worse than
+  useless. This produces paste-ready tables and stops.
+- **Frame rate is an assumption.** It is not in the classifier's output, so it is a setting. Get
+  it wrong and every second is wrong by that ratio — which is why it is on screen at all times
+  and in every Run info sheet.
+- **No minimum bout duration and no gap merging.** A bout is a raw run of above-threshold
+  frames. Deliberate: smoothing rules belong to the experiment, not the exporter.
+- **Distance ignores detection failures.** Frames where the animal was not detected still
+  contribute, because the centroid is still populated. A still-but-mis-tracked animal therefore
+  accumulates a little distance. Disclosed rather than silently filtered.
+- **Windows only.** No code signing, so SmartScreen may warn on first run.
+- Per-bout lengths are computed but not exported; the Summary has mean and median only.
+
+## For developers
+
+```
+bb_ethos/core/     pure logic, no GUI imports: io, grouping, metrics, tables, export, pipeline
+bb_ethos/gui/      the PySide6 window
+bb_ethos/cli.py    headless entry point, same engine as the window
+spec/              the machine-readable spec that tests/test_spec.py enforces
+tests/             unit, GUI and opt-in real-data acceptance tests
+build/             portable-folder builder (and the PyInstaller spec that lost)
+```
+
+The window and the CLI both call `core.pipeline.run_and_export`. There is one analysis
+implementation and neither interface is allowed its own.
+
+```bash
+.venv\Scripts\python -m pytest                      # 81 passed, 25 skipped
+.venv\Scripts\python docs\make_screenshots.py       # regenerate the images above
+.venv\Scripts\python build\build_portable.py        # the distributable zip
+.venv\Scripts\python -m bb_ethos --smoke-test %TEMP%\bb_smoke
+```
+
+If you change a definition, a default, a flag or an output layout, change
+[`spec/bb_ethos.spec.json`](spec/bb_ethos.spec.json) in the same commit — `test_spec.py` will
+fail otherwise. [`AGENTS.md`](AGENTS.md) holds the working rules for AI coding assistants;
+[`SPEC.md`](SPEC.md) and [`SPEC_distance.md`](SPEC_distance.md) are the design history and are
+partly superseded — the JSON spec and the tests are authoritative.
